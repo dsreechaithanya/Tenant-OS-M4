@@ -1,6 +1,12 @@
 ﻿import React, { useEffect, useState } from 'react';
 import { useBranding } from '../theme/brandingTheme';
 import {
+  getDefaultBrandingReset,
+  isValidHexColor,
+  normalizeBrandingPayload,
+  validateBrandingInput,
+} from '../utils/brandingHelpers';
+import {
   SettingsWrapper,
   SettingsHeader,
   SettingsGrid,
@@ -11,27 +17,15 @@ import {
   StatusBanner,
 } from '../styles/BrandingSettingsStyles';
 
-const HEX_RE = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/;
-
 export default function BrandingSettings() {
   const { branding, refreshBranding } = useBranding();
 
-  const [form, setForm] = useState({
-    appName: branding.appName || '',
-    logoUrl: branding.logoUrl || '',
-    primaryColor: branding.primaryColor || '#2563EB',
-    secondaryColor: branding.secondaryColor || '#0F172A',
-  });
+  const [form, setForm] = useState(() => normalizeBrandingPayload(branding));
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(null);
 
   useEffect(() => {
-    setForm({
-      appName: branding.appName || '',
-      logoUrl: branding.logoUrl || '',
-      primaryColor: branding.primaryColor || '#2563EB',
-      secondaryColor: branding.secondaryColor || '#0F172A',
-    });
+    setForm(normalizeBrandingPayload(branding));
   }, [branding]);
 
   const handleFieldChange = (field) => (e) => {
@@ -39,12 +33,18 @@ export default function BrandingSettings() {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
+  const handleResetDefaults = () => {
+    setStatus(null);
+    setForm(getDefaultBrandingReset());
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setStatus(null);
 
-    if (!HEX_RE.test(form.primaryColor.trim()) || !HEX_RE.test(form.secondaryColor.trim())) {
-      setStatus({ error: true, message: 'Primary and secondary colors must be valid hex codes (such as #2563EB).' });
+    const validationError = validateBrandingInput(form);
+    if (validationError) {
+      setStatus({ error: true, message: validationError });
       return;
     }
 
@@ -123,7 +123,7 @@ export default function BrandingSettings() {
               <input
                 type="color"
                 aria-label="Primary color picker"
-                value={HEX_RE.test(form.primaryColor) ? form.primaryColor : '#2563EB'}
+                value={isValidHexColor(form.primaryColor) ? form.primaryColor : '#2563EB'}
                 onChange={handleFieldChange('primaryColor')}
               />
               <input
@@ -141,7 +141,7 @@ export default function BrandingSettings() {
               <input
                 type="color"
                 aria-label="Secondary color picker"
-                value={HEX_RE.test(form.secondaryColor) ? form.secondaryColor : '#0F172A'}
+                value={isValidHexColor(form.secondaryColor) ? form.secondaryColor : '#0F172A'}
                 onChange={handleFieldChange('secondaryColor')}
               />
               <input
@@ -153,9 +153,26 @@ export default function BrandingSettings() {
             </ColorRow>
           </FormGroup>
 
-          <SaveButton type="submit" disabled={saving}>
-            {saving ? 'Saving...' : 'Save Branding'}
-          </SaveButton>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <SaveButton type="submit" disabled={saving}>
+              {saving ? 'Saving...' : 'Save Branding'}
+            </SaveButton>
+            <button
+              type="button"
+              onClick={handleResetDefaults}
+              disabled={saving}
+              style={{
+                padding: '10px 16px',
+                borderRadius: '6px',
+                border: '1px solid #CBD5E1',
+                background: 'transparent',
+                cursor: 'pointer',
+                fontWeight: 600,
+              }}
+            >
+              Reset to Defaults
+            </button>
+          </div>
         </form>
 
         <PreviewBox>
@@ -167,13 +184,13 @@ export default function BrandingSettings() {
               style={{ maxHeight: '40px', objectFit: 'contain' }}
             />
           )}
-          <div style={{ color: form.secondaryColor || '#0F172A', fontWeight: 700 }}>
+          <div style={{ color: isValidHexColor(form.secondaryColor) ? form.secondaryColor : '#0F172A', fontWeight: 700 }}>
             {form.appName || 'TenantOS'}
           </div>
           <button
             type="button"
             style={{
-              backgroundColor: form.primaryColor || '#2563EB',
+              backgroundColor: isValidHexColor(form.primaryColor) ? form.primaryColor : '#2563EB',
               color: '#FFFFFF',
               border: 'none',
               borderRadius: '6px',
