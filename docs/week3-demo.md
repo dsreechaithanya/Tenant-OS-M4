@@ -1,12 +1,13 @@
 ﻿# M4 — Week 3 Integration & Demo Notes
 
-## Scope (Branch: `sreechaitanya`)
-- Shared branding validation, normalization, and reset helpers (`frontend/src/utils/brandingHelpers.js`).
-- End-to-end check of tenant branding persistence across reload and theme updates.
-- Coordination notes for subdomain/tenant context and team integration.
+## Completed in Week 3 (Branch: `sreechaitanya`)
+- Added `frontend/src/utils/brandingHelpers.js` (`isValidHexColor`, `isValidLogoUrl`, `validateBrandingInput`, `normalizeBrandingPayload`, `getDefaultBrandingReset`).
+- Updated `frontend/src/components/BrandingSettings.jsx` to validate inputs, apply live preview colors/logo, and support **Reset to Defaults**.
 
-## Week 3 Verification Checklist
-1. Verify `GET /api/tenant/branding` and `PUT /api/tenant/branding` with valid and invalid inputs.
-2. Confirm `LoginForm` and `BrandingSettings` render properly under `BrandingThemeProvider`.
-3. Verify reset-to-defaults and reload persistence in the browser.
-4. Check backend and frontend health before merging or presenting Week 3 progress.
+## End-to-End Demo & Verification Flow
+1. **Initial load (`GET /api/tenant/branding`):** Confirm active tenant branding loads into `BrandingThemeProvider` (`appName`, `logoUrl`, `primaryColor`, `secondaryColor`).
+2. **Login screen theme:** Verify `LoginForm` and `LoginStyles.js` reflect the tenant's primary/secondary theme tokens and brand identity.
+3. **Validation check:** Enter an invalid hex color (such as `blue` or `#12`) or invalid logo URL in `BrandingSettings` and confirm a clear validation error banner appears before saving.
+4. **Reset to Defaults check:** Click **Reset to Defaults** and confirm form fields revert to default values without breaking preview controls.
+5. **Save & reload (`PUT /api/tenant/branding`):** Save valid branding values, reload the page, and confirm `GET /api/tenant/branding` restores the updated settings.
+6. **Git hygiene:** Keep active work on `sreechaitanya` and verify `git status` is clean before pushing to `infotact`.
