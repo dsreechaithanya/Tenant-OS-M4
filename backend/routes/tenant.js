@@ -1,6 +1,7 @@
 ﻿const express = require('express');
 const mongoose = require('mongoose');
 const Tenant = require('../models/Tenant');
+const verifyAuth = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -10,6 +11,8 @@ const DEFAULT_BRANDING = {
   logoUrl: '',
   appName: 'TenantOS'
 };
+
+const HEX_COLOR_REGEX = /^#(?:[0-9a-fA-F]{3}){1,2}$/;
 
 function extractSubdomainFromHost(hostHeader = '') {
   const host = String(hostHeader).split(':')[0].trim().toLowerCase();
@@ -55,6 +58,48 @@ function formatBrandingResponse(tenant) {
   };
 }
 
+function validateBrandingPayload(payload = {}) {
+  const updates = {};
+  const errors = [];
+
+  if (payload.primaryColor !== undefined) {
+    if (typeof payload.primaryColor !== 'string' || !HEX_COLOR_REGEX.test(payload.primaryColor.trim())) {
+      errors.push('primaryColor must be a valid hex color (e.g., #2563eb)');
+    } else {
+      updates.primaryColor = payload.primaryColor.trim();
+    }
+  }
+
+  if (payload.secondaryColor !== undefined) {
+    if (
+      typeof payload.secondaryColor !== 'string' ||
+      !HEX_COLOR_REGEX.test(payload.secondaryColor.trim())
+    ) {
+      errors.push('secondaryColor must be a valid hex color (e.g., #0f172a)');
+    } else {
+      updates.secondaryColor = payload.secondaryColor.trim();
+    }
+  }
+
+  if (payload.logoUrl !== undefined) {
+    if (typeof payload.logoUrl !== 'string') {
+      errors.push('logoUrl must be a string');
+    } else {
+      updates.logoUrl = payload.logoUrl.trim();
+    }
+  }
+
+  if (payload.appName !== undefined) {
+    if (typeof payload.appName !== 'string' || !payload.appName.trim()) {
+      errors.push('appName must be a non-empty string');
+    } else {
+      updates.appName = payload.appName.trim();
+    }
+  }
+
+  return { updates, errors };
+}
+
 async function getTenantBrandingHandler(req, res) {
   try {
     if (req.tenant) {
@@ -96,9 +141,88 @@ async function getTenantBrandingHandler(req, res) {
   }
 }
 
+async function updateTenantBrandingHandler(req, res) {
+  try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const { updates, errors } = validateBrandingPayload(body);
+
+    if (errors.length > 0) {
+      return res.status(400).json({ message: errors.join('; '), errors });
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        message: 'At least one branding field (primaryColor, secondaryColor, logoUrl, appName) is required'
+      });
+    }
+
+    const candidateTenantId =
+      req.tenant?._id ||
+      req.tenant?.id ||
+      (typeof body.tenantId === 'string' && body.tenantId.trim() ? body.tenantId.trim() : '') ||
+      (typeof req.user?.tenantId === 'string' && req.user.tenantId.trim()
+        ? req.user.tenantId.trim()
+        : '');
+
+    const candidateSubdomain =
+      req.tenant?.subdomain ||
+      (typeof body.subdomain === 'string' && body.subdomain.trim()
+        ? body.subdomain.trim().toLowerCase()
+        : '') ||
+      (typeof req.query?.subdomain === 'string' && req.query.subdomain.trim()
+        ? req.query.subdomain.trim().toLowerCase()
+        : '') ||
+      extractSubdomainFromHost(req.headers.host) ||
+      (typeof req.user?.subdomain === 'string' && req.user.subdomain.trim()
+        ? req.user.subdomain.trim().toLowerCase()
+        : '');
+
+    let tenant = null;
+
+    if (req.tenant && typeof req.tenant.save === 'function') {
+      tenant = req.tenant;
+    } else if (candidateTenantId) {
+      if (!mongoose.Types.ObjectId.isValid(candidateTenantId)) {
+        return res.status(400).json({ message: 'Invalid tenantId' });
+      }
+      tenant = await Tenant.findById(candidateTenantId);
+    } else if (candidateSubdomain) {
+      tenant = await Tenant.findOne({ subdomain: candidateSubdomain });
+    } else {
+      return res.status(400).json({
+        message: 'Tenant identifier is required to update branding'
+      });
+    }
+
+    if (!tenant) {
+      return res.status(404).json({ message: 'Tenant not found' });
+    }
+
+    const currentBranding =
+      tenant.branding && typeof tenant.branding.toObject === 'function'
+        ? tenant.branding.toObject()
+        : tenant.branding || {};
+
+    tenant.branding = {
+      ...DEFAULT_BRANDING,
+      ...currentBranding,
+      ...updates
+    };
+
+    await tenant.save();
+
+    return res.status(200).json(formatBrandingResponse(tenant));
+  } catch (err) {
+    console.error('Update tenant branding error:', err);
+    return res.status(500).json({ message: 'Internal server error' });
+  }
+}
+
 router.get('/branding', getTenantBrandingHandler);
+router.put('/branding', verifyAuth, updateTenantBrandingHandler);
 
 module.exports = router;
 module.exports.tenantRouter = router;
 module.exports.getTenantBrandingHandler = getTenantBrandingHandler;
+module.exports.updateTenantBrandingHandler = updateTenantBrandingHandler;
 module.exports.DEFAULT_BRANDING = DEFAULT_BRANDING;
